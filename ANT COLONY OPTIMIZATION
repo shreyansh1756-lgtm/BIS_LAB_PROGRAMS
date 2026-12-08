@@ -1,0 +1,152 @@
+import numpy as np
+import random
+
+# ──────────────────────────────────────────────
+# 1. Define the Problem
+# ──────────────────────────────────────────────
+CITIES = np.array([
+    [60, 200], [180, 200], [80, 180], [140, 160],
+    [20, 40],  [160, 40],  [200, 40],  [140, 40],
+    [20, 200], [200, 200], [20, 80],   [140, 80],
+    [160, 100], [20, 140], [140, 120], [160, 160]
+])
+
+def distance_matrix(cities):
+    n = len(cities)
+    d = np.zeros((n, n))
+    for i in range(n):
+        for j in range(n):
+            d[i][j] = np.linalg.norm(cities[i] - cities[j])
+    return d
+
+def tour_length(tour, dist):
+    total = 0
+    for i in range(len(tour)):
+        total += dist[tour[i]][tour[(i + 1) % len(tour)]]
+    return total
+
+# ──────────────────────────────────────────────
+# 2. Initialize Parameters
+# ──────────────────────────────────────────────
+N_ANTS        = 20
+ALPHA         = 1.0    # pheromone importance
+BETA          = 2.0    # heuristic importance
+RHO           = 0.1    # evaporation rate (0–1)
+Q             = 1.0    # pheromone deposit constant
+MAX_ITER      = 100
+INIT_PHERO    = 1.0 / (len(CITIES) * 1000)
+
+# ──────────────────────────────────────────────
+# Precompute
+# ──────────────────────────────────────────────
+DIST = distance_matrix(CITIES)
+N_CITIES = len(CITIES)
+# Heuristic: 1/distance (avoid division by zero on diagonal)
+HEURISTIC = np.where(DIST > 0, 1.0 / DIST, 0.0)
+
+# ──────────────────────────────────────────────
+# 3. Construct Solutions (Ants)
+# ──────────────────────────────────────────────
+def construct_solution(pheromone):
+    tour = []
+    unvisited = list(range(N_CITIES))
+    current = random.choice(unvisited)
+    tour.append(current)
+    unvisited.remove(current)
+
+    while unvisited:
+        # Build probability for each candidate
+        probabilities = []
+        for city in unvisited:
+            tau = pheromone[current][city]
+            eta = HEURISTIC[current][city]
+            probabilities.append((tau ** ALPHA) * (eta ** BETA))
+
+        total = sum(probabilities)
+        if total == 0:
+            probs = [1.0 / len(unvisited)] * len(unvisited)
+        else:
+            probs = [p / total for p in probabilities]
+
+        # Roulette wheel selection
+        r = random.random()
+        cumsum = 0
+        for i, p in enumerate(probs):
+            cumsum += p
+            if r <= cumsum:
+                next_city = unvisited[i]
+                break
+        else:
+            next_city = unvisited[-1]
+
+        tour.append(next_city)
+        unvisited.remove(next_city)
+        current = next_city
+
+    # Close the loop back to start
+    tour.append(tour[0])
+    return tour
+
+# ──────────────────────────────────────────────
+# 4. Update Pheromones
+# ──────────────────────────────────────────────
+def update_pheromones(pheromone, ant_tours, ant_lengths):
+    # Evaporation
+    pheromone *= (1 - RHO)
+
+    # Deposit
+    for tour, length in zip(ant_tours, ant_lengths):
+        deposit = Q / length
+        for i in range(len(tour) - 1):
+            u, v = tour[i], tour[i + 1]
+            pheromone[u][v] += deposit
+            pheromone[v][u] += deposit
+
+    return pheromone
+
+# ──────────────────────────────────────────────
+# 5. Iterate (Main ACO Loop)
+# ──────────────────────────────────────────────
+def ant_colony_optimization():
+    pheromone = np.full((N_CITIES, N_CITIES), INIT_PHERO)
+    np.fill_diagonal(pheromone, 0)
+
+    best_tour   = None
+    best_length = float('inf')
+
+    for it in range(MAX_ITER):
+        ant_tours   = []
+        ant_lengths = []
+
+        # Each ant constructs a solution
+        for _ in range(N_ANTS):
+            tour = construct_solution(pheromone)
+            length = tour_length(tour, DIST)
+            ant_tours.append(tour)
+            ant_lengths.append(length)
+
+        # Track global best
+        it_best_idx = int(np.argmin(ant_lengths))
+        if ant_lengths[it_best_idx] < best_length:
+            best_length = ant_lengths[it_best_idx]
+            best_tour   = ant_tours[it_best_idx]
+
+        # Update pheromones
+        pheromone = update_pheromones(pheromone, ant_tours, ant_lengths)
+
+        if it % 10 == 0:
+            print(f"Iter {it:4d} | Best length: {best_length:.2f} | "
+                  f"Current best: {ant_lengths[it_best_idx]:.2f}")
+
+    return best_tour, best_length
+
+# ──────────────────────────────────────────────
+# 6. Output the Best Solution
+# ──────────────────────────────────────────────
+if __name__ == "__main__":
+    best_tour, best_length = ant_colony_optimization()
+    print(f"\n{'='*50}")
+    print(f"Best tour found:")
+    print(f"  Cities: {best_tour}")
+    print(f"  Total distance: {best_length:.2f}")
+    print(f"{'='*50}")   
