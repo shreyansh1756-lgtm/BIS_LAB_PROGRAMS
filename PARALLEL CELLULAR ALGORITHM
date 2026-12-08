@@ -1,0 +1,129 @@
+import numpy as np
+
+# ──────────────────────────────────────────────
+# 1. Define the Problem
+# ──────────────────────────────────────────────
+def fitness_function(x):
+    """Maximize f(x) = -x^2 + 10*sin(5*x) on [-10, 10]."""
+    return -x**2 + 10 * np.sin(5 * x)
+
+# ──────────────────────────────────────────────
+# 2. Initialize Parameters
+# ──────────────────────────────────────────────
+GRID_SIZE   = 10        # 10×10 grid → 100 cells
+N_ITER      = 200
+BOUNDS      = (-10, 10)
+NEIGHBORHOOD = 'moore'  # 'moore' (8-neighbor) or 'von_neumann' (4-neighbor)
+MUTATION_RATE = 0.1     # probability of random perturbation per cell
+
+# ──────────────────────────────────────────────
+# 3. Initialize Population (Grid of Cells)
+# ──────────────────────────────────────────────
+def init_population():
+    """Each cell holds a random position in the solution space."""
+    return np.random.uniform(*BOUNDS, size=(GRID_SIZE, GRID_SIZE))
+
+# ──────────────────────────────────────────────
+# 4. Evaluate Fitness
+# ──────────────────────────────────────────────
+def evaluate(positions):
+    return np.vectorize(fitness_function)(positions)
+
+# ──────────────────────────────────────────────
+# 5. Update States (Neighbor-based)
+# ──────────────────────────────────────────────
+def get_neighbors(i, j):
+    """Return indices of neighbors based on neighborhood structure."""
+    if NEIGHBORHOOD == 'moore':
+        offsets = [(-1,-1),(-1,0),(-1,1),(0,-1),(0,1),(1,-1),(1,0),(1,1)]
+    else:  # von_neumann
+        offsets = [(-1,0),(1,0),(0,-1),(0,1)]
+
+    neighbors = []
+    for di, dj in offsets:
+        ni, nj = (i + di) % GRID_SIZE, (j + dj) % GRID_SIZE  # toroidal
+        neighbors.append((ni, nj))
+    return neighbors
+
+def update_states(positions, fitnesses):
+    """
+    Each cell updates its state based on its neighborhood:
+    - With probability 0.7: adopt the best neighbor's position (diffusion)
+    - With probability 0.2: blend with the average of neighbors
+    - With probability 0.1: random mutation (diversity)
+    """
+    new_positions = np.zeros_like(positions)
+
+    for i in range(GRID_SIZE):
+        for j in range(GRID_SIZE):
+            r = np.random.rand()
+            neighbors = get_neighbors(i, j)
+
+            if r < 0.7:
+                # Adopt best neighbor (information diffusion)
+                best_neighbor = max(neighbors, key=lambda idx: fitnesses[idx])
+                new_positions[i, j] = positions[best_neighbor]
+
+            elif r < 0.9:
+                # Blend with neighborhood average
+                neighbor_vals = np.array([positions[ni, nj] for ni, nj in neighbors])
+                avg = neighbor_vals.mean()
+                new_positions[i, j] = 0.5 * positions[i, j] + 0.5 * avg
+
+            else:
+                # Random mutation (maintain diversity)
+                new_positions[i, j] = np.random.uniform(*BOUNDS)
+
+    # Clamp to bounds
+    new_positions = np.clip(new_positions, *BOUNDS)
+    return new_positions
+
+# ──────────────────────────────────────────────
+# 6. Iterate (Main Loop)
+# ──────────────────────────────────────────────
+def parallel_cellular_algorithm():
+    positions = init_population()
+    fitnesses = evaluate(positions)
+
+    # Track global best
+    gbest_flat_idx = np.argmax(fitnesses)
+    gbest_pos = positions.flat[gbest_flat_idx]
+    gbest_fit = fitnesses.flat[gbest_flat_idx]
+
+    for it in range(N_ITER):
+        # Simultaneous (parallel) state update
+        new_positions = update_states(positions, fitnesses)
+        new_fitnesses = evaluate(new_positions)
+
+        # Update global best
+        new_gbest_flat_idx = np.argmax(new_fitnesses)
+        new_gbest_pos = new_positions.flat[new_gbest_flat_idx]
+        new_gbest_fit = new_fitnesses.flat[new_gbest_flat_idx]
+
+        if new_gbest_fit > gbest_fit:
+            gbest_pos = new_gbest_pos
+            gbest_fit = new_gbest_fit
+
+        # Elitism: inject global best into the worst cell
+        worst_flat_idx = np.argmin(new_fitnesses)
+        new_positions.flat[worst_flat_idx] = gbest_pos
+        new_fitnesses.flat[worst_flat_idx] = gbest_fit
+
+        positions = new_positions
+        fitnesses = new_fitnesses
+
+        if it % 20 == 0:
+            print(f"Iter {it:4d} | Best fitness: {gbest_fit:.6f} | x = {gbest_pos:.6f}")
+
+    return gbest_pos, gbest_fit
+
+# ──────────────────────────────────────────────
+# 7. Output the Best Solution
+# ──────────────────────────────────────────────
+if __name__ == "__main__":
+    best_x, best_f = parallel_cellular_algorithm()
+    print(f"\n{'='*50}")
+    print(f"Best solution found:")
+    print(f"  x* = {best_x:.6f}")
+    print(f"  f(x*) = {best_f:.6f}")
+    print(f"{'='*50}")   
