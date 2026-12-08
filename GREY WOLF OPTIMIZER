@@ -1,0 +1,126 @@
+import numpy as np
+
+# ──────────────────────────────────────────────
+# 1. Define the Problem
+# ──────────────────────────────────────────────
+def fitness_function(x):
+    """Maximize f(x) = -x^2 + 10*sin(5*x) on [-10, 10]."""
+    return -x**2 + 10 * np.sin(5 * x)
+
+# ──────────────────────────────────────────────
+# 2. Initialize Parameters
+# ──────────────────────────────────────────────
+N_WOLVES   = 30
+MAX_ITER   = 200
+BOUNDS     = (-10, 10)
+
+# ──────────────────────────────────────────────
+# 3. Initialize Population
+# ──────────────────────────────────────────────
+def init_population(n):
+    return np.random.uniform(*BOUNDS, size=n)
+
+# ──────────────────────────────────────────────
+# 4. Evaluate Fitness
+# ──────────────────────────────────────────────
+def evaluate(positions):
+    return np.array([fitness_function(x) for x in positions])
+
+# ──────────────────────────────────────────────
+# 5. Update Positions (Hunting Mechanism)
+# ──────────────────────────────────────────────
+def update_positions(positions, a, alpha_pos, beta_pos, delta_pos):
+    """
+    Each wolf updates its position based on the encircling
+    behaviour around alpha, beta, and delta wolves.
+    """
+    n = len(positions)
+    new_positions = np.zeros_like(positions)
+
+    for i in range(n):
+        # --- Alpha ---
+        r1 = np.random.rand()
+        r2 = np.random.rand()
+        A = 2 * a * r1 - a          # decreases from 2 → 0
+        C = 2 * r2
+
+        D_alpha = abs(C * alpha_pos - positions[i])
+        X1 = alpha_pos - A * D_alpha
+
+        # --- Beta ---
+        r1 = np.random.rand()
+        r2 = np.random.rand()
+        A = 2 * a * r1 - a
+        C = 2 * r2
+
+        D_beta = abs(C * beta_pos - positions[i])
+        X2 = beta_pos - A * D_beta
+
+        # --- Delta ---
+        r1 = np.random.rand()
+        r2 = np.random.rand()
+        A = 2 * a * r1 - a
+        C = 2 * r2
+
+        D_delta = abs(C * delta_pos - positions[i])
+        X3 = delta_pos - A * D_delta
+
+        # Average of three suggestions
+        new_positions[i] = (X1 + X2 + X3) / 3.0
+
+    # Clamp to bounds
+    new_positions = np.clip(new_positions, *BOUNDS)
+    return new_positions
+
+# ──────────────────────────────────────────────
+# 7. Iterate (Main GWO Loop)
+# ──────────────────────────────────────────────
+def grey_wolf_optimizer():
+    positions = init_population(N_WOLVES)
+    fitnesses = evaluate(positions)
+
+    # Sort indices by fitness (descending for maximization)
+    sorted_idx = np.argsort(fitnesses)[::-1]
+    alpha_pos = positions[sorted_idx[0]]
+    beta_pos  = positions[sorted_idx[1]]
+    delta_pos = positions[sorted_idx[2]]
+
+    gbest_pos = alpha_pos
+    gbest_fit = fitnesses[sorted_idx[0]]
+
+    for it in range(MAX_ITER):
+        # Linearly decrease 'a' from 2 to 0
+        a = 2 - (it / MAX_ITER) * 2
+
+        # Update positions
+        positions = update_positions(positions, a, alpha_pos, beta_pos, delta_pos)
+
+        # Re-evaluate
+        fitnesses = evaluate(positions)
+
+        # Update hierarchy (top 3)
+        sorted_idx = np.argsort(fitnesses)[::-1]
+        alpha_pos = positions[sorted_idx[0]]
+        beta_pos  = positions[sorted_idx[1]]
+        delta_pos = positions[sorted_idx[2]]
+
+        # Update global best
+        if fitnesses[sorted_idx[0]] > gbest_fit:
+            gbest_pos = alpha_pos
+            gbest_fit = fitnesses[sorted_idx[0]]
+
+        if it % 20 == 0:
+            print(f"Iter {it:4d} | Best fitness: {gbest_fit:.6f} | x = {gbest_pos:.6f}")
+
+    return gbest_pos, gbest_fit
+
+# ──────────────────────────────────────────────
+# 6. Output the Best Solution
+# ──────────────────────────────────────────────
+if __name__ == "__main__":
+    best_x, best_f = grey_wolf_optimizer()
+    print(f"\n{'='*50}")
+    print(f"Best solution found:")
+    print(f"  x* = {best_x:.6f}")
+    print(f"  f(x*) = {best_f:.6f}")
+    print(f"{'='*50}")   
