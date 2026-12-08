@@ -1,0 +1,120 @@
+import numpy as np
+import math
+
+# ──────────────────────────────────────────────
+# 1. Define the Problem
+# ──────────────────────────────────────────────
+def fitness_function(x):
+    """Maximize f(x) = -x^2 + 10*sin(5*x) on [-10, 10]."""
+    return -x**2 + 10 * np.sin(5 * x)
+
+# ──────────────────────────────────────────────
+# 2. Initialize Parameters
+# ──────────────────────────────────────────────
+N_NESTS    = 50
+PA         = 0.25    # probability of discovering (abandoning) a nest
+ALPHA      = 1.0     # step size scaling factor
+BETA       = 1.5     # Lévy flight exponent (1 < β ≤ 2)
+MAX_ITER   = 200
+BOUNDS     = (-10, 10)
+
+# ──────────────────────────────────────────────
+# Lévy Flight (Mantegna's Algorithm)
+# ──────────────────────────────────────────────
+def levy_flight():
+    """Generate a Lévy flight step using Mantegna's method."""
+    sigma_u = (
+        math.gamma(1 + BETA) * math.sin(math.pi * BETA / 2)
+        / (math.gamma((1 + BETA) / 2) * BETA * 2**((BETA - 1) / 2))
+    ) ** (1 / BETA)
+    sigma_v = 1.0
+
+    u = np.random.normal(0, sigma_u)
+    v = np.random.normal(0, sigma_v)
+
+    return u / (abs(v) ** (1 / BETA))
+
+# ──────────────────────────────────────────────
+# 3. Initialize Population
+# ──────────────────────────────────────────────
+def init_population(n):
+    return np.random.uniform(*BOUNDS, size=n)
+
+# ──────────────────────────────────────────────
+# 4. Evaluate Fitness
+# ──────────────────────────────────────────────
+def evaluate(positions):
+    return np.array([fitness_function(x) for x in positions])
+
+# ──────────────────────────────────────────────
+# 5. Generate New Solutions (Lévy Flight)
+# ──────────────────────────────────────────────
+def generate_new_solution(position, best_pos):
+    """x_new = x + α * Levy * (x - best)"""
+    step = ALPHA * levy_flight() * (position - best_pos)
+    new_pos = position + step
+    return np.clip(new_pos, *BOUNDS)
+
+# ──────────────────────────────────────────────
+# 6. Abandon Worst Nests
+# ──────────────────────────────────────────────
+def abandon_worst_nests(positions, fitnesses, pa):
+    """Replace a fraction 'pa' of the worst nests with new random positions."""
+    n_abandon = int(pa * len(positions))
+    worst_indices = np.argsort(fitnesses)[:n_abandon]  # lowest fitness = worst
+    positions[worst_indices] = np.random.uniform(*BOUNDS, size=n_abandon)
+    return positions
+
+# ──────────────────────────────────────────────
+# 7. Iterate (Main CS Loop)
+# ──────────────────────────────────────────────
+def cuckoo_search():
+    positions = init_population(N_NESTS)
+    fitnesses = evaluate(positions)
+
+    gbest_idx = np.argmax(fitnesses)
+    gbest_pos = positions[gbest_idx]
+    gbest_fit = fitnesses[gbest_idx]
+
+    for it in range(MAX_ITER):
+        new_positions = positions.copy()
+        new_fitnesses = fitnesses.copy()
+
+        for i in range(N_NESTS):
+            # Generate new candidate via Lévy flight
+            candidate = generate_new_solution(positions[i], gbest_pos)
+            candidate_fit = fitness_function(candidate)
+
+            # Greedy replacement: keep if better
+            if candidate_fit > fitnesses[i]:
+                new_positions[i] = candidate
+                new_fitnesses[i] = candidate_fit
+
+        # Abandon worst nests and replace with random positions
+        new_positions = abandon_worst_nests(new_positions, new_fitnesses, PA)
+        new_fitnesses = evaluate(new_positions)
+
+        # Update global best
+        new_gbest_idx = np.argmax(new_fitnesses)
+        if new_fitnesses[new_gbest_idx] > gbest_fit:
+            gbest_pos = new_positions[new_gbest_idx]
+            gbest_fit = new_fitnesses[new_gbest_idx]
+
+        positions = new_positions
+        fitnesses = new_fitnesses
+
+        if it % 20 == 0:
+            print(f"Iter {it:4d} | Best fitness: {gbest_fit:.6f} | x = {gbest_pos:.6f}")
+
+    return gbest_pos, gbest_fit
+
+# ──────────────────────────────────────────────
+# 8. Output the Best Solution
+# ──────────────────────────────────────────────
+if __name__ == "__main__":
+    best_x, best_f = cuckoo_search()
+    print(f"\n{'='*50}")
+    print(f"Best solution found:")
+    print(f"  x* = {best_x:.6f}")
+    print(f"  f(x*) = {best_f:.6f}")
+    print(f"{'='*50}")   
