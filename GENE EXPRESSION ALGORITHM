@@ -1,0 +1,141 @@
+import numpy as np
+import random
+
+# ──────────────────────────────────────────────
+# 1. Define the Problem
+# ──────────────────────────────────────────────
+def fitness_function(x):
+    """Maximize f(x) = -x^2 + 10*sin(5*x) on [-10, 10]."""
+    return -x**2 + 10 * np.sin(5 * x)
+
+# ──────────────────────────────────────────────
+# 2. Initialize Parameters
+# ──────────────────────────────────────────────
+POP_SIZE       = 100
+NUM_GENES      = 10
+ALPHABET_SIZE  = 4       # {A, C, G, T} → {0, 1, 2, 3}
+MUTATION_RATE  = 0.15    # per-gene mutation probability
+CROSSOVER_RATE = 0.8
+GENERATIONS    = 200
+BOUNDS         = (-10, 10)
+
+# ──────────────────────────────────────────────
+# 3. Initialize Population (Random Genetic Sequences)
+# ──────────────────────────────────────────────
+def create_genome():
+    return np.random.randint(0, ALPHABET_SIZE, size=NUM_GENES)
+
+def init_population(n):
+    return [create_genome() for _ in range(n)]
+
+# ──────────────────────────────────────────────
+# 8. Gene Expression (Genotype → Phenotype)
+# ──────────────────────────────────────────────
+# Weighted mapping: each gene position has a different weight
+# This gives finer resolution than a flat sum.
+GENE_WEIGHTS = np.array([1, 2, 4, 8, 16, 32, 64, 128, 256, 512], dtype=float)
+NUCLEOTIDE_VALUES = np.array([-1, 0, 1, 2], dtype=float)  # A→-1, C→0, G→+1, T→+2
+
+def gene_expression(genome):
+    """
+    Translate genetic sequence into a numerical solution.
+    
+    Each nucleotide at position i contributes:
+        value[nucleotide] * weight[i]
+    
+    This is analogous to how codons are translated into amino acids
+    that fold into a functional protein (the phenotype).
+    """
+    raw = np.sum(NUCLEOTIDE_VALUES[genome] * GENE_WEIGHTS)
+    # Raw range: [-1023, +2046] → scale to BOUNDS
+    raw_min, raw_max = -1023, 2046
+    scaled = BOUNDS[0] + (raw - raw_min) / (raw_max - raw_min) * (BOUNDS[1] - BOUNDS[0])
+    return np.clip(scaled, *BOUNDS)
+
+# ──────────────────────────────────────────────
+# 4. Evaluate Fitness
+# ──────────────────────────────────────────────
+def evaluate(population):
+    phenotypes = [gene_expression(g) for g in population]
+    fitnesses = [fitness_function(p) for p in phenotypes]
+    return fitnesses, phenotypes
+
+# ──────────────────────────────────────────────
+# 5. Selection (Tournament)
+# ──────────────────────────────────────────────
+def tournament_select(population, fitnesses, k=3):
+    indices = random.sample(range(len(population)), k)
+    best = max(indices, key=lambda i: fitnesses[i])
+    return population[best].copy()
+
+# ──────────────────────────────────────────────
+# 6. Crossover (Single-point on gene sequence)
+# ──────────────────────────────────────────────
+def crossover(parent1, parent2):
+    if random.random() < CROSSOVER_RATE:
+        point = random.randint(1, NUM_GENES - 1)
+        return np.concatenate([parent1[:point], parent2[point:]])
+    return parent1.copy()
+
+# ──────────────────────────────────────────────
+# 7. Mutation (Per-gene nucleotide substitution)
+# ──────────────────────────────────────────────
+def mutate(genome):
+    for i in range(NUM_GENES):
+        if random.random() < MUTATION_RATE:
+            choices = [g for g in range(ALPHABET_SIZE) if g != genome[i]]
+            genome[i] = random.choice(choices)
+    return genome
+
+# ──────────────────────────────────────────────
+# 9. Iterate (Main GEA Loop)
+# ──────────────────────────────────────────────
+def gene_expression_algorithm():
+    population = init_population(POP_SIZE)
+    fitnesses, phenotypes = evaluate(population)
+
+    best_idx = np.argmax(fitnesses)
+    best_genome = population[best_idx].copy()
+    best_phenotype = phenotypes[best_idx]
+    best_fitness = fitnesses[best_idx]
+
+    for gen in range(GENERATIONS):
+        # Elitism: carry over top 2
+        top2 = np.argsort(fitnesses)[::-1][:2]
+        next_pop = [population[i].copy() for i in top2]
+
+        # Fill rest via selection → crossover → mutation
+        while len(next_pop) < POP_SIZE:
+            p1 = tournament_select(population, fitnesses)
+            p2 = tournament_select(population, fitnesses)
+            child = crossover(p1, p2)
+            child = mutate(child)
+            next_pop.append(child)
+
+        population = next_pop
+        fitnesses, phenotypes = evaluate(population)
+
+        # Update best
+        new_best_idx = np.argmax(fitnesses)
+        if fitnesses[new_best_idx] > best_fitness:
+            best_genome = population[new_best_idx].copy()
+            best_phenotype = phenotypes[new_best_idx]
+            best_fitness = fitnesses[new_best_idx]
+
+        if gen % 20 == 0:
+            print(f"Gen {gen:4d} | Best fitness: {best_fitness:.6f} | "
+                  f"x = {best_phenotype:.6f} | genome = {best_genome.tolist()}")
+
+    return best_genome, best_phenotype, best_fitness
+
+# ──────────────────────────────────────────────
+# 10. Output the Best Solution
+# ──────────────────────────────────────────────
+if __name__ == "__main__":
+    best_g, best_x, best_f = gene_expression_algorithm()
+    print(f"\n{'='*50}")
+    print(f"Best solution found:")
+    print(f"  Genome:    {best_g.tolist()}")
+    print(f"  Phenotype: x* = {best_x:.6f}")
+    print(f"  f(x*)     = {best_f:.6f}")
+    print(f"{'='*50}")   
