@@ -1,0 +1,103 @@
+import random
+import numpy as np
+
+# ──────────────────────────────────────────────
+# 1. Define the Problem
+# ──────────────────────────────────────────────
+def fitness_function(x):
+    """Maximize f(x) = -x^2 + 10*sin(5*x) on [-10, 10]."""
+    return -x**2 + 10 * np.sin(5 * x)
+
+# ──────────────────────────────────────────────
+# 2. Initialize Parameters
+# ──────────────────────────────────────────────
+POP_SIZE        = 100
+MUTATION_RATE   = 0.1
+CROSSOVER_RATE  = 0.8
+GENERATIONS     = 200
+BOUNDS          = (-10, 10)   # search space
+MUTATION_STEP   = 1.0         # standard deviation for Gaussian mutation
+
+# ──────────────────────────────────────────────
+# 3. Create Initial Population
+# ──────────────────────────────────────────────
+def create_population(size):
+    return [random.uniform(*BOUNDS) for _ in range(size)]
+
+# ──────────────────────────────────────────────
+# 4. Evaluate Fitness
+# ──────────────────────────────────────────────
+def evaluate(population):
+    return [fitness_function(x) for x in population]
+
+# ──────────────────────────────────────────────
+# 5. Selection (Tournament)
+# ──────────────────────────────────────────────
+def tournament_select(population, fitnesses, k=3):
+    indices = random.sample(range(len(population)), k)
+    best = max(indices, key=lambda i: fitnesses[i])
+    return population[best]
+
+# ──────────────────────────────────────────────
+# 6. Crossover (Blend / BLX-α)
+# ──────────────────────────────────────────────
+def crossover(parent1, parent2):
+    if random.random() < CROSSOVER_RATE:
+        alpha = 0.5
+        beta  = random.uniform(-alpha, 1 + alpha)
+        child = beta * parent1 + (1 - beta) * parent2
+        return max(BOUNDS[0], min(BOUNDS[1], child))
+    return parent1  # no crossover → copy
+
+# ──────────────────────────────────────────────
+# 7. Mutation (Gaussian)
+# ──────────────────────────────────────────────
+def mutate(x):
+    if random.random() < MUTATION_RATE:
+        x += random.gauss(0, MUTATION_STEP)
+        return max(BOUNDS[0], min(BOUNDS[1], x))
+    return x
+
+# ──────────────────────────────────────────────
+# 8. Iteration (Main GA Loop)
+# ──────────────────────────────────────────────
+def genetic_algorithm():
+    population = create_population(POP_SIZE)
+    best_ever  = None
+
+    for gen in range(GENERATIONS):
+        fitnesses = evaluate(population)
+        current_best = max(fitnesses)
+
+        if best_ever is None or current_best > best_ever[1]:
+            best_ever = (population[fitnesses.index(current_best)], current_best)
+
+        # Elitism: carry over the top 2 individuals unchanged
+        top2 = sorted(range(POP_SIZE), key=lambda i: fitnesses[i], reverse=True)[:2]
+        next_pop = [population[i] for i in top2]
+
+        # Fill the rest via selection → crossover → mutation
+        while len(next_pop) < POP_SIZE:
+            p1 = tournament_select(population, fitnesses)
+            p2 = tournament_select(population, fitnesses)
+            child = crossover(p1, p2)
+            child = mutate(child)
+            next_pop.append(child)
+
+        population = next_pop
+
+        if gen % 20 == 0:
+            print(f"Gen {gen:4d} | Best fitness: {current_best:.6f} | x = {population[fitnesses.index(current_best)]:.6f}")
+
+    return best_ever
+
+# ──────────────────────────────────────────────
+# 9. Output the Best Solution
+# ──────────────────────────────────────────────
+if __name__ == "__main__":
+    best_x, best_f = genetic_algorithm()
+    print(f"\n{'='*50}")
+    print(f"Best solution found:")
+    print(f"  x* = {best_x:.6f}")
+    print(f"  f(x*) = {best_f:.6f}")
+    print(f"{'='*50}")   
