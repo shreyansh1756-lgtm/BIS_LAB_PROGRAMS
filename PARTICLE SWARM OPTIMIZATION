@@ -1,0 +1,101 @@
+import numpy as np
+
+# ──────────────────────────────────────────────
+# 1. Define the Problem
+# ──────────────────────────────────────────────
+def fitness_function(x):
+    """Maximize f(x) = -x^2 + 10*sin(5*x) on [-10, 10]."""
+    return -x**2 + 10 * np.sin(5 * x)
+
+# ──────────────────────────────────────────────
+# 2. Initialize Parameters
+# ──────────────────────────────────────────────
+N_PARTICLES   = 50
+INERTIA_W     = 0.72      # w  – inertia weight
+COG_COEFF     = 1.49445   # c1 – cognitive (personal best)
+SOC_COEFF     = 1.49445   # c2 – social (global best)
+MAX_ITER      = 200
+BOUNDS        = (-10, 10)
+VEL_MAX       = 5.0       # velocity clamp
+
+# ──────────────────────────────────────────────
+# 3. Initialize Particles
+# ──────────────────────────────────────────────
+def init_particles(n):
+    positions = np.random.uniform(*BOUNDS, size=n)
+    velocities = np.random.uniform(-VEL_MAX, VEL_MAX, size=n)
+    return positions, velocities
+
+# ──────────────────────────────────────────────
+# 4. Evaluate Fitness
+# ──────────────────────────────────────────────
+def evaluate(positions):
+    return np.array([fitness_function(x) for x in positions])
+
+# ──────────────────────────────────────────────
+# 5. Update Velocities and Positions
+# ──────────────────────────────────────────────
+def update(velocities, positions, pbest_pos, gbest_pos):
+    r1 = np.random.rand(len(positions))
+    r2 = np.random.rand(len(positions))
+
+    velocities = (INERTIA_W * velocities
+                  + COG_COEFF * r1 * (pbest_pos - positions)
+                  + SOC_COEFF * r2 * (gbest_pos - positions))
+
+    # Clamp velocity
+    velocities = np.clip(velocities, -VEL_MAX, VEL_MAX)
+
+    # Update positions
+    positions = positions + velocities
+
+    # Clamp to bounds
+    positions = np.clip(positions, *BOUNDS)
+
+    return velocities, positions
+
+# ──────────────────────────────────────────────
+# 6. Iterate (Main PSO Loop)
+# ──────────────────────────────────────────────
+def particle_swarm_optimization():
+    positions, velocities = init_particles(N_PARTICLES)
+
+    # Initialize personal and global bests
+    fitnesses = evaluate(positions)
+    pbest_pos = positions.copy()
+    pbest_fit = fitnesses.copy()
+    gbest_idx = np.argmax(pbest_fit)
+    gbest_pos = pbest_pos[gbest_idx]
+    gbest_fit = pbest_fit[gbest_idx]
+
+    for it in range(MAX_ITER):
+        velocities, positions = update(velocities, positions, pbest_pos, gbest_pos)
+
+        fitnesses = evaluate(positions)
+
+        # Update personal bests
+        improved = fitnesses > pbest_fit
+        pbest_pos[improved] = positions[improved]
+        pbest_fit[improved] = fitnesses[improved]
+
+        # Update global best
+        new_gbest_idx = np.argmax(pbest_fit)
+        if pbest_fit[new_gbest_idx] > gbest_fit:
+            gbest_pos = pbest_pos[new_gbest_idx]
+            gbest_fit = pbest_fit[new_gbest_idx]
+
+        if it % 20 == 0:
+            print(f"Iter {it:4d} | Best fitness: {gbest_fit:.6f} | x = {gbest_pos:.6f}")
+
+    return gbest_pos, gbest_fit
+
+# ──────────────────────────────────────────────
+# 7. Output the Best Solution
+# ──────────────────────────────────────────────
+if __name__ == "__main__":
+    best_x, best_f = particle_swarm_optimization()
+    print(f"\n{'='*50}")
+    print(f"Best solution found:")
+    print(f"  x* = {best_x:.6f}")
+    print(f"  f(x*) = {best_f:.6f}")
+    print(f"{'='*50}")   
